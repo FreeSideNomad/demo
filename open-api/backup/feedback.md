@@ -1,0 +1,1 @@
+Before executing, expand the plan to explicitly call out pagination response structure (using `PagedMetadata`) and ensure error handling is modeled for 4xx/5xx responses. Once those updates are in the plan, proceed.

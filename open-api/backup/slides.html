@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>OpenAPI Modeling Demo</title>
+  <style>
+    :root {
+      font-family: "Segoe UI", Roboto, sans-serif;
+      color: #0a192f;
+      background: #f6f8fb;
+    }
+    body, html {
+      margin: 0;
+      height: 100%;
+    }
+    .deck {
+      height: 100%;
+      display: grid;
+      place-items: center;
+      padding: 40px;
+    }
+    .slide {
+      width: 960px;
+      height: 540px;
+      background: linear-gradient(135deg, #ffffff 0%, #edf3ff 100%);
+      border-radius: 18px;
+      box-shadow: 0 25px 70px rgba(15, 30, 75, 0.16);
+      padding: 64px;
+      display: none;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+    .slide.active {
+      display: flex;
+      animation: fadeIn 400ms ease;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    h1, h2 {
+      margin: 0 0 16px;
+    }
+    h1 {
+      font-size: 48px;
+    }
+    h2 {
+      font-size: 40px;
+    }
+    p {
+      font-size: 22px;
+      line-height: 1.45;
+      margin: 0 0 12px;
+    }
+    ul {
+      font-size: 22px;
+      line-height: 1.55;
+      margin: 0;
+      padding-left: 24px;
+    }
+    .footer {
+      font-size: 16px;
+      opacity: 0.7;
+    }
+    .hint {
+      position: absolute;
+      bottom: 24px;
+      right: 32px;
+      font-size: 16px;
+      color: #365acb;
+    }
+    .highlight {
+      background: rgba(54, 90, 203, 0.14);
+      border-left: 6px solid #365acb;
+      padding: 18px 24px;
+      border-radius: 10px;
+      margin-top: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div class="deck">
+    <section class="slide active" data-title="Blueprint The Banking API">
+      <h1>Blueprint The Banking API</h1>
+      <p>Start by framing the problem in plain language. Requirements lock the scope, highlight simplicity, and give Copilot the context it needs to build a clean OpenAPI spec.</p>
+      <div class="highlight">
+        <strong>Visual cue:</strong> VS Code with <code>requirements.md</code> opening line-by-line, callouts on authentication and payments.
+      </div>
+      <div class="footer">Slide 1 of 5 · Capture the human-authored brief first</div>
+      <div class="hint">← → navigate · space to advance</div>
+    </section>
+
+    <section class="slide" data-title="Co-Design The Plan">
+      <h2>Co-Design The Plan</h2>
+      <ul>
+        <li>Ask Copilot for <code>plan.md</code> that mirrors the brief.</li>
+        <li>Review endpoints, schemas, and validation steps.</li>
+        <li>Confirm everyone agrees before generating YAML.</li>
+      </ul>
+      <div class="highlight">
+        <strong>Visual cue:</strong> Copilot chat beside <code>requirements.md</code>; pointer marking plan steps for accounts, transactions, payments.
+      </div>
+      <div class="footer">Slide 2 of 5 · Planning proves understanding</div>
+      <div class="hint">← → navigate · space to advance</div>
+    </section>
+
+    <section class="slide" data-title="Iterate With Feedback">
+      <h2>Iterate With Feedback</h2>
+      <p>Inject targeted feedback—add pagination metadata and explicit error modeling. Copilot revises the plan, showing how humans steer the model to match integration realities.</p>
+      <div class="highlight">
+        <strong>Visual cue:</strong> Feedback block pasted into Copilot; updated plan sections pulsing to show new acceptance criteria.
+      </div>
+      <div class="footer">Slide 3 of 5 · Human review adds guardrails</div>
+      <div class="hint">← → navigate · space to advance</div>
+    </section>
+
+    <section class="slide" data-title="Generate The Spec">
+      <h2>Generate The Spec</h2>
+      <ul>
+        <li>Run <code>execution.md</code> to produce <code>spec/banking-api.yaml</code>.</li>
+        <li>Reuse components for accounts, transactions, payments.</li>
+        <li>Embed examples and security so the contract is self-explanatory.</li>
+      </ul>
+      <div class="highlight">
+        <strong>Visual cue:</strong> VS Code with YAML sections folding open; annotations on shared schemas and example payloads.
+      </div>
+      <div class="footer">Slide 4 of 5 · Copilot writes the YAML, you curate it</div>
+      <div class="hint">← → navigate · space to advance</div>
+    </section>
+
+    <section class="slide" data-title="Validate & Share">
+      <h2>Validate & Share</h2>
+      <ul>
+        <li>Drop the spec into Swagger Editor.</li>
+        <li>Confirm zero errors, capture any manual follow-up notes.</li>
+        <li>Hand off the validated contract to collaborators.</li>
+      </ul>
+      <div class="highlight">
+        <strong>Visual cue:</strong> Swagger UI “Valid” banner with checklist of status codes, examples, auth notes.
+      </div>
+      <div class="footer">Slide 5 of 5 · Verification builds trust</div>
+      <div class="hint">← → navigate · space to restart</div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      let index = 0;
+
+      function activate(i) {
+        slides[index].classList.remove('active');
+        index = (i + slides.length) % slides.length;
+        slides[index].classList.add('active');
+        document.title = slides[index].dataset.title + ' · OpenAPI Modeling Demo';
+      }
+
+      function next() { activate(index + 1); }
+      function prev() { activate(index - 1); }
+
+      window.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowRight' || event.key === ' ') {
+          event.preventDefault();
+          next();
+        } else if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          prev();
+        }
+      });
+
+      document.addEventListener('click', next);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,2022 @@
+openapi: 3.1.0
+info:
+  title: Canadian Banking API
+  description: |
+    A comprehensive Banking API combining open banking features with payment capabilities.
+    This API allows customers to view accounts, check balances, review transactions,
+    initiate various payment types, and perform analytical queries with currency conversion.
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: api-support@canadianbank.ca
+
+servers:
+  - url: https://api.canadianbank.ca/v1
+    description: Production server
+  - url: https://sandbox-api.canadianbank.ca/v1
+    description: Sandbox server
+
+security:
+  - OAuth2:
+      - read:accounts
+      - write:payments
+      - read:payments
+      - read:analytics
+
+tags:
+  - name: Accounts
+    description: Account management and information retrieval
+  - name: Transactions
+    description: Transaction history and details
+  - name: Payments
+    description: Payment initiation and status tracking
+  - name: Webhooks
+    description: Webhook registration for asynchronous notifications
+  - name: Analytics
+    description: Analytical queries and account summaries
+
+paths:
+  /accounts:
+    get:
+      summary: List all accounts
+      description: Retrieve a list of all accounts belonging to the authenticated user
+      operationId: listAccounts
+      tags:
+        - Accounts
+      parameters:
+        - $ref: '#/components/parameters/PageNumber'
+        - $ref: '#/components/parameters/PageSize'
+        - name: accountType
+          in: query
+          description: Filter by account type
+          required: false
+          schema:
+            $ref: '#/components/schemas/AccountType'
+        - name: currency
+          in: query
+          description: Filter by currency code
+          required: false
+          schema:
+            type: string
+            pattern: '^[A-Z]{3}$'
+            example: CAD
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accounts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Account'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+              examples:
+                multipleAccounts:
+                  $ref: '#/components/examples/AccountList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /accounts/{accountId}:
+    get:
+      summary: Get account details
+      description: Retrieve detailed information for a specific account
+      operationId: getAccount
+      tags:
+        - Accounts
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+              examples:
+                depositAccount:
+                  $ref: '#/components/examples/DepositAccount'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /accounts/{accountId}/balance:
+    get:
+      summary: Get account balance
+      description: Retrieve current and available balance for a specific account
+      operationId: getAccountBalance
+      tags:
+        - Accounts
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Balance'
+              examples:
+                positiveBalance:
+                  $ref: '#/components/examples/PositiveBalance'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /accounts/{accountId}/transactions:
+    get:
+      summary: Get transaction history
+      description: Retrieve transaction history for a specific account with optional filtering
+      operationId: getTransactions
+      tags:
+        - Transactions
+      parameters:
+        - $ref: '#/components/parameters/AccountId'
+        - name: fromDate
+          in: query
+          description: Start date for transaction history (ISO 8601 format)
+          required: false
+          schema:
+            type: string
+            format: date
+            example: '2025-01-01'
+        - name: toDate
+          in: query
+          description: End date for transaction history (ISO 8601 format)
+          required: false
+          schema:
+            type: string
+            format: date
+            example: '2025-10-30'
+        - name: transactionType
+          in: query
+          description: Filter by transaction type
+          required: false
+          schema:
+            type: string
+            enum: [credit, debit, interest, fee]
+        - $ref: '#/components/parameters/PageNumber'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  transactions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Transaction'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+              examples:
+                mixedTransactions:
+                  $ref: '#/components/examples/TransactionList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /payments:
+    post:
+      summary: Initiate a payment
+      description: |
+        Initiate a single payment. Interac Send payments are processed synchronously,
+        while all other payment methods are processed asynchronously with status updates
+        sent to registered webhooks.
+      operationId: createPayment
+      tags:
+        - Payments
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentRequest'
+            examples:
+              interacSend:
+                $ref: '#/components/examples/InteracSendRequest'
+              achCredit:
+                $ref: '#/components/examples/ACHCreditRequest'
+              wireTransfer:
+                $ref: '#/components/examples/WireTransferRequest'
+      responses:
+        '201':
+          description: Payment created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+              examples:
+                interacSendResponse:
+                  $ref: '#/components/examples/InteracSendResponse'
+                achCreditResponse:
+                  $ref: '#/components/examples/ACHCreditResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /payments/batch:
+    post:
+      summary: Initiate batch payments
+      description: |
+        Initiate multiple payments in a single batch. This operation is always asynchronous
+        and status updates will be sent to registered webhooks.
+      operationId: createBatchPayments
+      tags:
+        - Payments
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentBatchRequest'
+            examples:
+              achBatch:
+                $ref: '#/components/examples/ACHBatchRequest'
+      responses:
+        '202':
+          description: Batch payment accepted for processing
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentBatch'
+              examples:
+                batchAccepted:
+                  $ref: '#/components/examples/BatchPaymentResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /payments/{paymentId}:
+    get:
+      summary: Get payment details
+      description: Retrieve details and current status of a specific payment
+      operationId: getPayment
+      tags:
+        - Payments
+      parameters:
+        - $ref: '#/components/parameters/PaymentId'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+              examples:
+                completedPayment:
+                  $ref: '#/components/examples/CompletedPayment'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /payments/batch/{batchId}/status:
+    get:
+      summary: Get batch payment status
+      description: Check the status of a batch payment operation
+      operationId: getBatchPaymentStatus
+      tags:
+        - Payments
+      parameters:
+        - name: batchId
+          in: path
+          description: Unique identifier for the batch payment
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentBatch'
+              examples:
+                batchProcessing:
+                  $ref: '#/components/examples/BatchPaymentStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /webhooks/register:
+    post:
+      summary: Register webhook URL
+      description: |
+        Register a webhook URL to receive asynchronous payment status updates.
+        The webhook will be called for events related to payment processing.
+      operationId: registerWebhook
+      tags:
+        - Webhooks
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookRegistration'
+            examples:
+              paymentWebhook:
+                $ref: '#/components/examples/WebhookRegistrationRequest'
+      responses:
+        '201':
+          description: Webhook registered successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookRegistration'
+              examples:
+                registeredWebhook:
+                  $ref: '#/components/examples/WebhookRegistrationResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /analytics/accounts/summary:
+    get:
+      summary: Get account summary with currency conversion
+      description: |
+        Retrieve account summary with grouping by type and currency, including
+        conversion to a specified base currency using FX rates for a specific date
+        or current spot rates.
+      operationId: getAccountSummary
+      tags:
+        - Analytics
+      parameters:
+        - name: baseCurrency
+          in: query
+          description: Base currency for conversion (default CAD)
+          required: false
+          schema:
+            type: string
+            pattern: '^[A-Z]{3}$'
+            default: CAD
+            example: CAD
+        - name: fxDate
+          in: query
+          description: Date for FX rate (ISO 8601 format) or 'spot' for current rate
+          required: false
+          schema:
+            type: string
+            example: spot
+        - name: accountTypes
+          in: query
+          description: Filter by account types (comma-separated)
+          required: false
+          schema:
+            type: string
+            example: deposit,investment
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountSummary'
+              examples:
+                summaryWithConversion:
+                  $ref: '#/components/examples/AccountSummaryResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /analytics/accounts/by-type:
+    get:
+      summary: Get accounts grouped by type
+      description: Retrieve accounts grouped into assets and liabilities categories
+      operationId: getAccountsByType
+      tags:
+        - Analytics
+      parameters:
+        - name: baseCurrency
+          in: query
+          description: Base currency for conversion (default CAD)
+          required: false
+          schema:
+            type: string
+            pattern: '^[A-Z]{3}$'
+            default: CAD
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsByType'
+              examples:
+                groupedByType:
+                  $ref: '#/components/examples/AccountsByTypeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /analytics/accounts/by-currency:
+    get:
+      summary: Get accounts grouped by currency
+      description: Retrieve account totals grouped by currency with optional conversion
+      operationId: getAccountsByCurrency
+      tags:
+        - Analytics
+      parameters:
+        - name: baseCurrency
+          in: query
+          description: Base currency for conversion (default CAD)
+          required: false
+          schema:
+            type: string
+            pattern: '^[A-Z]{3}$'
+            default: CAD
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccountsByCurrency'
+              examples:
+                groupedByCurrency:
+                  $ref: '#/components/examples/AccountsByCurrencyResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  securitySchemes:
+    OAuth2:
+      type: oauth2
+      description: OAuth 2.0 authorization with JWT access tokens
+      flows:
+        authorizationCode:
+          authorizationUrl: https://auth.canadianbank.ca/oauth/authorize
+          tokenUrl: https://auth.canadianbank.ca/oauth/token
+          scopes:
+            read:accounts: Read account information
+            read:payments: Read payment information
+            write:payments: Initiate payments
+            read:analytics: Access analytical data
+
+  parameters:
+    AccountId:
+      name: accountId
+      in: path
+      description: Unique identifier for the account
+      required: true
+      schema:
+        type: string
+        format: uuid
+        example: 550e8400-e29b-41d4-a716-446655440000
+
+    PaymentId:
+      name: paymentId
+      in: path
+      description: Unique identifier for the payment
+      required: true
+      schema:
+        type: string
+        format: uuid
+        example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+
+    PageNumber:
+      name: page
+      in: query
+      description: Page number for pagination (starts at 1)
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+
+    PageSize:
+      name: pageSize
+      in: query
+      description: Number of items per page
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+  schemas:
+    AccountType:
+      type: string
+      enum:
+        - deposit
+        - line_of_credit
+        - mortgage
+        - investment
+      description: Type of bank account
+
+    Account:
+      type: object
+      required:
+        - accountId
+        - accountNumber
+        - accountType
+        - currency
+        - status
+        - openDate
+      properties:
+        accountId:
+          type: string
+          format: uuid
+          description: Unique identifier for the account
+          example: 550e8400-e29b-41d4-a716-446655440000
+        accountNumber:
+          type: string
+          description: Account number visible to the customer
+          example: '1234567890'
+        accountType:
+          $ref: '#/components/schemas/AccountType'
+        accountName:
+          type: string
+          description: Friendly name for the account
+          example: 'Personal Chequing'
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: Account currency (ISO 4217 code)
+          example: CAD
+        status:
+          type: string
+          enum: [active, frozen, closed]
+          description: Current status of the account
+          example: active
+        openDate:
+          type: string
+          format: date
+          description: Date the account was opened
+          example: '2020-01-15'
+        balance:
+          $ref: '#/components/schemas/Balance'
+
+    Balance:
+      type: object
+      required:
+        - currentBalance
+        - availableBalance
+        - currency
+        - asOfDate
+      properties:
+        currentBalance:
+          type: number
+          format: decimal
+          description: Current account balance
+          example: 5432.50
+        availableBalance:
+          type: number
+          format: decimal
+          description: Available balance (excluding holds)
+          example: 5232.50
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: Currency code (ISO 4217)
+          example: CAD
+        asOfDate:
+          type: string
+          format: date-time
+          description: Timestamp of the balance
+          example: '2025-10-30T14:30:00Z'
+
+    Transaction:
+      type: object
+      required:
+        - transactionId
+        - date
+        - amount
+        - currency
+        - type
+        - description
+      properties:
+        transactionId:
+          type: string
+          format: uuid
+          description: Unique identifier for the transaction
+          example: 9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d
+        date:
+          type: string
+          format: date-time
+          description: Date and time of the transaction
+          example: '2025-10-28T10:15:30Z'
+        amount:
+          type: number
+          format: decimal
+          description: Transaction amount (positive for credits, negative for debits)
+          example: -125.00
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: Transaction currency (ISO 4217 code)
+          example: CAD
+        type:
+          type: string
+          enum: [credit, debit, interest, fee]
+          description: Type of transaction
+          example: debit
+        description:
+          type: string
+          description: Transaction description
+          example: 'Online purchase - Amazon'
+        remittanceData:
+          $ref: '#/components/schemas/RemittanceData'
+        additionalData:
+          $ref: '#/components/schemas/TransactionAdditionalData'
+        batchInfo:
+          $ref: '#/components/schemas/BatchInfo'
+
+    RemittanceData:
+      type: object
+      description: Additional information about the debtor or creditor
+      properties:
+        partyType:
+          type: string
+          enum: [debtor, creditor]
+          description: Whether this is debtor or creditor information
+          example: creditor
+        name:
+          type: string
+          description: Name of the party
+          example: 'Amazon Canada Inc.'
+        accountNumber:
+          type: string
+          description: Account number of the party
+          example: '9876543210'
+        address:
+          $ref: '#/components/schemas/Address'
+        reference:
+          type: string
+          description: Payment reference or invoice number
+          example: 'INV-2025-10-1234'
+
+    TransactionAdditionalData:
+      type: object
+      description: Additional data for specific transaction types
+      properties:
+        interestBreakdown:
+          type: array
+          description: Daily interest accrual breakdown
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                format: date
+                example: '2025-10-28'
+              closingBalance:
+                type: number
+                format: decimal
+                example: 5000.00
+              interestAccrued:
+                type: number
+                format: decimal
+                example: 0.68
+              rate:
+                type: number
+                format: decimal
+                example: 5.00
+                description: Annual interest rate percentage
+        feeBreakdown:
+          type: array
+          description: Fee component breakdown
+          items:
+            type: object
+            properties:
+              feeType:
+                type: string
+                example: 'Monthly maintenance fee'
+              amount:
+                type: number
+                format: decimal
+                example: 12.95
+
+    BatchInfo:
+      type: object
+      description: Information about batch transactions
+      properties:
+        batchId:
+          type: string
+          format: uuid
+          description: Identifier for the batch
+          example: 1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d
+        batchType:
+          type: string
+          enum: [ach_credit, ach_debit, pre_approved_debit]
+          description: Type of batch transaction
+          example: ach_credit
+        totalPayments:
+          type: integer
+          description: Number of payments in the batch
+          example: 15
+        totalAmount:
+          type: number
+          format: decimal
+          description: Total amount of the batch
+          example: 12500.00
+        payments:
+          type: array
+          description: Individual payments within the batch
+          items:
+            type: object
+            properties:
+              paymentId:
+                type: string
+                format: uuid
+              amount:
+                type: number
+                format: decimal
+              creditor:
+                $ref: '#/components/schemas/Party'
+              reference:
+                type: string
+
+    Party:
+      type: object
+      description: Debtor or creditor information
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          description: Full name of the party
+          example: 'John Smith'
+        accountNumber:
+          type: string
+          description: Account number
+          example: '1234567890'
+        email:
+          type: string
+          format: email
+          description: Email address (for Interac Send)
+          example: 'john.smith@email.com'
+        phone:
+          type: string
+          description: Phone number (for Interac Send)
+          example: '+1-416-555-0123'
+        bankInfo:
+          $ref: '#/components/schemas/BankInfo'
+        address:
+          $ref: '#/components/schemas/Address'
+
+    BankInfo:
+      type: object
+      description: Bank information for wire transfers
+      properties:
+        institutionNumber:
+          type: string
+          description: Canadian institution number
+          example: '001'
+        transitNumber:
+          type: string
+          description: Canadian transit number
+          example: '12345'
+        swiftCode:
+          type: string
+          description: SWIFT/BIC code for international transfers
+          example: 'BOFACATT'
+        iban:
+          type: string
+          description: IBAN for European transfers
+          example: 'GB82WEST12345698765432'
+        abaRoutingNumber:
+          type: string
+          description: ABA routing number for US transfers
+          example: '021000021'
+
+    Address:
+      type: object
+      description: Physical address
+      properties:
+        streetAddress:
+          type: string
+          example: '123 Main Street'
+        city:
+          type: string
+          example: 'Toronto'
+        province:
+          type: string
+          example: 'ON'
+        postalCode:
+          type: string
+          example: 'M5H 2N2'
+        country:
+          type: string
+          pattern: '^[A-Z]{2}$'
+          description: Country code (ISO 3166-1 alpha-2)
+          example: 'CA'
+
+    PaymentMethod:
+      type: string
+      enum:
+        - interac_send
+        - interac_request_to_pay
+        - ach_credit
+        - ach_debit
+        - wire
+        - bill_payment
+      description: |
+        Payment method type:
+        - interac_send: Immediate Interac e-Transfer (synchronous)
+        - interac_request_to_pay: Interac Request to Pay (async, creditor initiates)
+        - ach_credit: ACH Credit Transfer (async)
+        - ach_debit: ACH Debit (async)
+        - wire: International Wire Transfer (async)
+        - bill_payment: Bill payment to corporate creditor (async)
+
+    PaymentStatus:
+      type: string
+      enum:
+        - pending
+        - processing
+        - completed
+        - failed
+        - cancelled
+      description: Current status of the payment
+
+    PaymentRequest:
+      type: object
+      required:
+        - paymentMethod
+        - debtorAccountId
+        - creditor
+        - amount
+        - currency
+      properties:
+        paymentMethod:
+          $ref: '#/components/schemas/PaymentMethod'
+        debtorAccountId:
+          type: string
+          format: uuid
+          description: Account ID to debit from
+          example: 550e8400-e29b-41d4-a716-446655440000
+        creditor:
+          $ref: '#/components/schemas/Party'
+        amount:
+          type: number
+          format: decimal
+          minimum: 0.01
+          description: Payment amount (must be positive)
+          example: 150.00
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: Payment currency (ISO 4217 code)
+          example: CAD
+        reference:
+          type: string
+          description: Payment reference or description
+          example: 'Invoice payment INV-2025-001'
+        corporateCreditorId:
+          type: string
+          description: Corporate creditor ID (required for bill payments)
+          example: 'BELL-001'
+        scheduledDate:
+          type: string
+          format: date
+          description: Optional future date for payment execution
+          example: '2025-11-01'
+
+    Payment:
+      type: object
+      required:
+        - paymentId
+        - paymentMethod
+        - status
+        - debtor
+        - creditor
+        - amount
+        - currency
+        - createdDate
+      properties:
+        paymentId:
+          type: string
+          format: uuid
+          description: Unique identifier for the payment
+          example: 7c9e6679-7425-40de-944b-e07fc1f90ae7
+        paymentMethod:
+          $ref: '#/components/schemas/PaymentMethod'
+        status:
+          $ref: '#/components/schemas/PaymentStatus'
+        debtor:
+          $ref: '#/components/schemas/Party'
+        creditor:
+          $ref: '#/components/schemas/Party'
+        amount:
+          type: number
+          format: decimal
+          description: Payment amount
+          example: 150.00
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: Payment currency (ISO 4217 code)
+          example: CAD
+        reference:
+          type: string
+          description: Payment reference
+          example: 'Invoice payment INV-2025-001'
+        createdDate:
+          type: string
+          format: date-time
+          description: When the payment was created
+          example: '2025-10-30T09:30:00Z'
+        completedDate:
+          type: string
+          format: date-time
+          description: When the payment was completed (if applicable)
+          example: '2025-10-30T09:30:15Z'
+        errorMessage:
+          type: string
+          description: Error message if payment failed
+          example: 'Insufficient funds'
+
+    PaymentBatchRequest:
+      type: object
+      required:
+        - batchName
+        - debtorAccountId
+        - payments
+        - currency
+      properties:
+        batchName:
+          type: string
+          description: Descriptive name for the batch
+          example: 'October payroll payments'
+        debtorAccountId:
+          type: string
+          format: uuid
+          description: Account ID to debit from
+          example: 550e8400-e29b-41d4-a716-446655440000
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: Currency for all payments in batch
+          example: CAD
+        payments:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          description: List of payments in the batch
+          items:
+            type: object
+            required:
+              - creditor
+              - amount
+            properties:
+              creditor:
+                $ref: '#/components/schemas/Party'
+              amount:
+                type: number
+                format: decimal
+                minimum: 0.01
+                example: 2500.00
+              reference:
+                type: string
+                example: 'Salary - October 2025'
+        scheduledDate:
+          type: string
+          format: date
+          description: Optional future date for batch execution
+          example: '2025-11-01'
+
+    PaymentBatch:
+      type: object
+      required:
+        - batchId
+        - batchName
+        - status
+        - totalAmount
+        - currency
+        - paymentCount
+        - createdDate
+      properties:
+        batchId:
+          type: string
+          format: uuid
+          description: Unique identifier for the batch
+          example: 1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d
+        batchName:
+          type: string
+          description: Descriptive name for the batch
+          example: 'October payroll payments'
+        status:
+          type: string
+          enum: [pending, processing, completed, failed, partially_completed]
+          description: Overall status of the batch
+          example: processing
+        totalAmount:
+          type: number
+          format: decimal
+          description: Total amount of all payments in batch
+          example: 37500.00
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: Currency for the batch
+          example: CAD
+        paymentCount:
+          type: integer
+          description: Number of payments in the batch
+          example: 15
+        completedCount:
+          type: integer
+          description: Number of payments completed
+          example: 10
+        failedCount:
+          type: integer
+          description: Number of payments failed
+          example: 0
+        createdDate:
+          type: string
+          format: date-time
+          description: When the batch was created
+          example: '2025-10-30T08:00:00Z'
+        completedDate:
+          type: string
+          format: date-time
+          description: When the batch was completed
+          example: '2025-10-30T10:30:00Z'
+        payments:
+          type: array
+          description: Individual payment details
+          items:
+            $ref: '#/components/schemas/Payment'
+
+    WebhookRegistration:
+      type: object
+      required:
+        - webhookUrl
+        - events
+      properties:
+        webhookId:
+          type: string
+          format: uuid
+          description: Unique identifier for the webhook registration
+          example: a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d
+        webhookUrl:
+          type: string
+          format: uri
+          description: HTTPS URL to receive webhook notifications
+          example: 'https://myapp.example.com/webhooks/payment-updates'
+        events:
+          type: array
+          minItems: 1
+          description: List of events to subscribe to
+          items:
+            type: string
+            enum:
+              - payment.created
+              - payment.processing
+              - payment.completed
+              - payment.failed
+              - batch.created
+              - batch.processing
+              - batch.completed
+              - batch.failed
+          example: ['payment.completed', 'payment.failed']
+        status:
+          type: string
+          enum: [active, inactive]
+          description: Status of the webhook
+          example: active
+        createdDate:
+          type: string
+          format: date-time
+          description: When the webhook was registered
+          example: '2025-10-30T07:00:00Z'
+
+    FXRate:
+      type: object
+      description: Foreign exchange rate
+      required:
+        - fromCurrency
+        - toCurrency
+        - rate
+        - effectiveDate
+      properties:
+        fromCurrency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: Source currency code
+          example: USD
+        toCurrency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: Target currency code
+          example: CAD
+        rate:
+          type: number
+          format: decimal
+          description: Exchange rate
+          example: 1.3850
+        effectiveDate:
+          type: string
+          format: date-time
+          description: Date and time the rate is effective
+          example: '2025-10-30T00:00:00Z'
+
+    AccountSummary:
+      type: object
+      description: Comprehensive account summary with groupings and conversions
+      required:
+        - baseCurrency
+        - fxDate
+        - byType
+        - byCurrency
+        - totalConverted
+      properties:
+        baseCurrency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          description: Base currency for conversions
+          example: CAD
+        fxDate:
+          type: string
+          description: Date used for FX rates or 'spot'
+          example: spot
+        byType:
+          $ref: '#/components/schemas/AccountsByType'
+        byCurrency:
+          $ref: '#/components/schemas/AccountsByCurrency'
+        totalConverted:
+          type: number
+          format: decimal
+          description: Total of all accounts converted to base currency
+          example: 125750.50
+        fxRates:
+          type: array
+          description: FX rates used for conversion
+          items:
+            $ref: '#/components/schemas/FXRate'
+
+    AccountsByType:
+      type: object
+      description: Accounts grouped by type (assets vs liabilities)
+      required:
+        - assets
+        - liabilities
+      properties:
+        assets:
+          type: object
+          properties:
+            deposit:
+              type: array
+              items:
+                $ref: '#/components/schemas/AccountWithConversion'
+            investment:
+              type: array
+              items:
+                $ref: '#/components/schemas/AccountWithConversion'
+            totalAssets:
+              type: number
+              format: decimal
+              description: Total assets in base currency
+              example: 95750.50
+        liabilities:
+          type: object
+          properties:
+            line_of_credit:
+              type: array
+              items:
+                $ref: '#/components/schemas/AccountWithConversion'
+            mortgage:
+              type: array
+              items:
+                $ref: '#/components/schemas/AccountWithConversion'
+            totalLiabilities:
+              type: number
+              format: decimal
+              description: Total liabilities in base currency
+              example: 350000.00
+        netWorth:
+          type: number
+          format: decimal
+          description: Total assets minus total liabilities in base currency
+          example: -254249.50
+
+    AccountsByCurrency:
+      type: object
+      description: Accounts grouped by currency
+      required:
+        - currencyGroups
+      properties:
+        currencyGroups:
+          type: array
+          items:
+            type: object
+            properties:
+              currency:
+                type: string
+                pattern: '^[A-Z]{3}$'
+                example: CAD
+              totalInCurrency:
+                type: number
+                format: decimal
+                description: Total in the original currency
+                example: 75500.00
+              totalConverted:
+                type: number
+                format: decimal
+                description: Total converted to base currency
+                example: 75500.00
+              accounts:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AccountWithConversion'
+
+    AccountWithConversion:
+      type: object
+      description: Account information with currency conversion
+      required:
+        - accountId
+        - accountNumber
+        - accountType
+        - currency
+        - balance
+        - convertedBalance
+      properties:
+        accountId:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440000
+        accountNumber:
+          type: string
+          example: '1234567890'
+        accountName:
+          type: string
+          example: 'Personal Chequing'
+        accountType:
+          $ref: '#/components/schemas/AccountType'
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          example: CAD
+        balance:
+          type: number
+          format: decimal
+          description: Balance in original currency
+          example: 5432.50
+        convertedBalance:
+          type: number
+          format: decimal
+          description: Balance converted to base currency
+          example: 5432.50
+        fxRate:
+          type: number
+          format: decimal
+          description: Exchange rate used for conversion (1.0 if same currency)
+          example: 1.0
+
+    Pagination:
+      type: object
+      description: Pagination information
+      required:
+        - page
+        - pageSize
+        - totalItems
+        - totalPages
+      properties:
+        page:
+          type: integer
+          description: Current page number
+          example: 1
+        pageSize:
+          type: integer
+          description: Items per page
+          example: 20
+        totalItems:
+          type: integer
+          description: Total number of items
+          example: 47
+        totalPages:
+          type: integer
+          description: Total number of pages
+          example: 3
+        hasNext:
+          type: boolean
+          description: Whether there is a next page
+          example: true
+        hasPrevious:
+          type: boolean
+          description: Whether there is a previous page
+          example: false
+
+    Error:
+      type: object
+      required:
+        - status
+        - error
+        - message
+      properties:
+        status:
+          type: integer
+          description: HTTP status code
+          example: 400
+        error:
+          type: string
+          description: Error type
+          example: 'Bad Request'
+        message:
+          type: string
+          description: Human-readable error message
+          example: 'Invalid currency code provided'
+        details:
+          type: array
+          description: Additional error details
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+                example: 'currency'
+              issue:
+                type: string
+                example: 'must be a valid ISO 4217 code'
+        requestId:
+          type: string
+          format: uuid
+          description: Unique identifier for the request (for support)
+          example: 'd290f1ee-6c54-4b01-90e6-d701748f0851'
+
+  responses:
+    BadRequest:
+      description: Bad Request - Invalid request format or parameters
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            invalidCurrency:
+              value:
+                status: 400
+                error: 'Bad Request'
+                message: 'Invalid currency code provided'
+                details:
+                  - field: 'currency'
+                    issue: 'must be a valid ISO 4217 code (e.g., CAD, USD, EUR)'
+                requestId: 'd290f1ee-6c54-4b01-90e6-d701748f0851'
+            missingField:
+              value:
+                status: 400
+                error: 'Bad Request'
+                message: 'Required field missing'
+                details:
+                  - field: 'amount'
+                    issue: 'amount is required'
+                requestId: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'
+
+    Unauthorized:
+      description: Unauthorized - Missing or invalid authentication token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            status: 401
+            error: 'Unauthorized'
+            message: 'Invalid or expired access token'
+            requestId: 'b2c3d4e5-f6a7-8901-bcde-f12345678901'
+
+    Forbidden:
+      description: Forbidden - Insufficient permissions
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            status: 403
+            error: 'Forbidden'
+            message: 'You do not have permission to access this account'
+            requestId: 'c3d4e5f6-a7b8-9012-cdef-123456789012'
+
+    NotFound:
+      description: Not Found - Resource does not exist
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            status: 404
+            error: 'Not Found'
+            message: 'Account not found'
+            requestId: 'd4e5f6a7-b8c9-0123-def1-234567890123'
+
+    Conflict:
+      description: Conflict - Duplicate resource or conflicting operation
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            status: 409
+            error: 'Conflict'
+            message: 'Payment with this ID already exists'
+            requestId: 'e5f6a7b8-c9d0-1234-ef12-345678901234'
+
+    UnprocessableEntity:
+      description: Unprocessable Entity - Business rule violation
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            insufficientFunds:
+              value:
+                status: 422
+                error: 'Unprocessable Entity'
+                message: 'Insufficient funds for this transaction'
+                details:
+                  - field: 'amount'
+                    issue: 'requested amount exceeds available balance'
+                requestId: 'f6a7b8c9-d0e1-2345-f123-456789012345'
+            accountClosed:
+              value:
+                status: 422
+                error: 'Unprocessable Entity'
+                message: 'Cannot process transaction on closed account'
+                details:
+                  - field: 'accountId'
+                    issue: 'account status is closed'
+                requestId: 'a7b8c9d0-e1f2-3456-1234-567890123456'
+            invalidPaymentMethod:
+              value:
+                status: 422
+                error: 'Unprocessable Entity'
+                message: 'Invalid payment method for account type'
+                details:
+                  - field: 'paymentMethod'
+                    issue: 'wire transfers not supported for this account type'
+                requestId: 'b8c9d0e1-f2a3-4567-2345-678901234567'
+
+    TooManyRequests:
+      description: Too Many Requests - Rate limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            status: 429
+            error: 'Too Many Requests'
+            message: 'Rate limit exceeded. Please try again later.'
+            requestId: 'c9d0e1f2-a3b4-5678-3456-789012345678'
+
+    InternalServerError:
+      description: Internal Server Error - Unexpected server error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            status: 500
+            error: 'Internal Server Error'
+            message: 'An unexpected error occurred. Please try again later.'
+            requestId: 'd0e1f2a3-b4c5-6789-4567-890123456789'
+
+  examples:
+    AccountList:
+      value:
+        accounts:
+          - accountId: '550e8400-e29b-41d4-a716-446655440000'
+            accountNumber: '1234567890'
+            accountType: 'deposit'
+            accountName: 'Personal Chequing'
+            currency: 'CAD'
+            status: 'active'
+            openDate: '2020-01-15'
+            balance:
+              currentBalance: 5432.50
+              availableBalance: 5232.50
+              currency: 'CAD'
+              asOfDate: '2025-10-30T14:30:00Z'
+          - accountId: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'
+            accountNumber: '0987654321'
+            accountType: 'investment'
+            accountName: 'TFSA Investment'
+            currency: 'CAD'
+            status: 'active'
+            openDate: '2021-03-10'
+            balance:
+              currentBalance: 25000.00
+              availableBalance: 25000.00
+              currency: 'CAD'
+              asOfDate: '2025-10-30T14:30:00Z'
+        pagination:
+          page: 1
+          pageSize: 20
+          totalItems: 2
+          totalPages: 1
+          hasNext: false
+          hasPrevious: false
+
+    DepositAccount:
+      value:
+        accountId: '550e8400-e29b-41d4-a716-446655440000'
+        accountNumber: '1234567890'
+        accountType: 'deposit'
+        accountName: 'Personal Chequing'
+        currency: 'CAD'
+        status: 'active'
+        openDate: '2020-01-15'
+        balance:
+          currentBalance: 5432.50
+          availableBalance: 5232.50
+          currency: 'CAD'
+          asOfDate: '2025-10-30T14:30:00Z'
+
+    PositiveBalance:
+      value:
+        currentBalance: 5432.50
+        availableBalance: 5232.50
+        currency: 'CAD'
+        asOfDate: '2025-10-30T14:30:00Z'
+
+    TransactionList:
+      value:
+        transactions:
+          - transactionId: '9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d'
+            date: '2025-10-28T10:15:30Z'
+            amount: -125.00
+            currency: 'CAD'
+            type: 'debit'
+            description: 'Online purchase - Amazon'
+            remittanceData:
+              partyType: 'creditor'
+              name: 'Amazon Canada Inc.'
+              reference: 'Order #123-4567890-1234567'
+          - transactionId: 'a2c3d4e5-f6a7-8901-bcde-f12345678901'
+            date: '2025-10-27T14:22:15Z'
+            amount: 2500.00
+            currency: 'CAD'
+            type: 'credit'
+            description: 'Payroll deposit'
+            remittanceData:
+              partyType: 'debtor'
+              name: 'ABC Corporation'
+              reference: 'Salary - October 2025'
+          - transactionId: 'b3d4e5f6-a7b8-9012-cdef-123456789012'
+            date: '2025-10-25T00:00:00Z'
+            amount: 12.50
+            currency: 'CAD'
+            type: 'interest'
+            description: 'Monthly interest'
+            additionalData:
+              interestBreakdown:
+                - date: '2025-10-01'
+                  closingBalance: 5000.00
+                  interestAccrued: 0.68
+                  rate: 5.00
+                - date: '2025-10-02'
+                  closingBalance: 5000.68
+                  interestAccrued: 0.68
+                  rate: 5.00
+        pagination:
+          page: 1
+          pageSize: 20
+          totalItems: 3
+          totalPages: 1
+          hasNext: false
+          hasPrevious: false
+
+    InteracSendRequest:
+      value:
+        paymentMethod: 'interac_send'
+        debtorAccountId: '550e8400-e29b-41d4-a716-446655440000'
+        creditor:
+          name: 'Jane Doe'
+          email: 'jane.doe@email.com'
+        amount: 50.00
+        currency: 'CAD'
+        reference: 'Dinner split'
+
+    ACHCreditRequest:
+      value:
+        paymentMethod: 'ach_credit'
+        debtorAccountId: '550e8400-e29b-41d4-a716-446655440000'
+        creditor:
+          name: 'John Smith'
+          accountNumber: '9876543210'
+          bankInfo:
+            institutionNumber: '001'
+            transitNumber: '54321'
+        amount: 500.00
+        currency: 'CAD'
+        reference: 'Rent payment - November'
+
+    WireTransferRequest:
+      value:
+        paymentMethod: 'wire'
+        debtorAccountId: '550e8400-e29b-41d4-a716-446655440000'
+        creditor:
+          name: 'International Supplier Ltd'
+          bankInfo:
+            iban: 'GB82WEST12345698765432'
+            swiftCode: 'DEUTDEFF'
+          address:
+            streetAddress: '10 Downing Street'
+            city: 'London'
+            postalCode: 'SW1A 2AA'
+            country: 'GB'
+        amount: 10000.00
+        currency: 'GBP'
+        reference: 'Invoice INV-2025-1234'
+
+    InteracSendResponse:
+      value:
+        paymentId: '7c9e6679-7425-40de-944b-e07fc1f90ae7'
+        paymentMethod: 'interac_send'
+        status: 'completed'
+        debtor:
+          name: 'Current User'
+          accountNumber: '1234567890'
+        creditor:
+          name: 'Jane Doe'
+          email: 'jane.doe@email.com'
+        amount: 50.00
+        currency: 'CAD'
+        reference: 'Dinner split'
+        createdDate: '2025-10-30T09:30:00Z'
+        completedDate: '2025-10-30T09:30:15Z'
+
+    ACHCreditResponse:
+      value:
+        paymentId: '8d0a7780-8536-51ef-b825-f18g2g01bf8'
+        paymentMethod: 'ach_credit'
+        status: 'pending'
+        debtor:
+          name: 'Current User'
+          accountNumber: '1234567890'
+        creditor:
+          name: 'John Smith'
+          accountNumber: '9876543210'
+          bankInfo:
+            institutionNumber: '001'
+            transitNumber: '54321'
+        amount: 500.00
+        currency: 'CAD'
+        reference: 'Rent payment - November'
+        createdDate: '2025-10-30T09:35:00Z'
+
+    CompletedPayment:
+      value:
+        paymentId: '7c9e6679-7425-40de-944b-e07fc1f90ae7'
+        paymentMethod: 'ach_credit'
+        status: 'completed'
+        debtor:
+          name: 'Current User'
+          accountNumber: '1234567890'
+        creditor:
+          name: 'John Smith'
+          accountNumber: '9876543210'
+          bankInfo:
+            institutionNumber: '001'
+            transitNumber: '54321'
+        amount: 500.00
+        currency: 'CAD'
+        reference: 'Rent payment - November'
+        createdDate: '2025-10-30T09:00:00Z'
+        completedDate: '2025-10-30T11:30:00Z'
+
+    ACHBatchRequest:
+      value:
+        batchName: 'October payroll payments'
+        debtorAccountId: '550e8400-e29b-41d4-a716-446655440000'
+        currency: 'CAD'
+        payments:
+          - creditor:
+              name: 'Employee One'
+              accountNumber: '1111111111'
+              bankInfo:
+                institutionNumber: '001'
+                transitNumber: '12345'
+            amount: 2500.00
+            reference: 'Salary - October 2025'
+          - creditor:
+              name: 'Employee Two'
+              accountNumber: '2222222222'
+              bankInfo:
+                institutionNumber: '002'
+                transitNumber: '54321'
+            amount: 3000.00
+            reference: 'Salary - October 2025'
+          - creditor:
+              name: 'Employee Three'
+              accountNumber: '3333333333'
+              bankInfo:
+                institutionNumber: '001'
+                transitNumber: '67890'
+            amount: 2750.00
+            reference: 'Salary - October 2025'
+
+    BatchPaymentResponse:
+      value:
+        batchId: '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d'
+        batchName: 'October payroll payments'
+        status: 'pending'
+        totalAmount: 8250.00
+        currency: 'CAD'
+        paymentCount: 3
+        completedCount: 0
+        failedCount: 0
+        createdDate: '2025-10-30T08:00:00Z'
+
+    BatchPaymentStatus:
+      value:
+        batchId: '1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d'
+        batchName: 'October payroll payments'
+        status: 'processing'
+        totalAmount: 8250.00
+        currency: 'CAD'
+        paymentCount: 3
+        completedCount: 2
+        failedCount: 0
+        createdDate: '2025-10-30T08:00:00Z'
+        payments:
+          - paymentId: 'p1a2b3c4-d5e6-f7a8-b9c0-d1e2f3a4b5c6'
+            status: 'completed'
+            creditor:
+              name: 'Employee One'
+              accountNumber: '1111111111'
+            amount: 2500.00
+            reference: 'Salary - October 2025'
+            completedDate: '2025-10-30T09:15:00Z'
+          - paymentId: 'p2b3c4d5-e6f7-a8b9-c0d1-e2f3a4b5c6d7'
+            status: 'completed'
+            creditor:
+              name: 'Employee Two'
+              accountNumber: '2222222222'
+            amount: 3000.00
+            reference: 'Salary - October 2025'
+            completedDate: '2025-10-30T09:20:00Z'
+          - paymentId: 'p3c4d5e6-f7a8-b9c0-d1e2-f3a4b5c6d7e8'
+            status: 'processing'
+            creditor:
+              name: 'Employee Three'
+              accountNumber: '3333333333'
+            amount: 2750.00
+            reference: 'Salary - October 2025'
+
+    WebhookRegistrationRequest:
+      value:
+        webhookUrl: 'https://myapp.example.com/webhooks/payment-updates'
+        events:
+          - 'payment.completed'
+          - 'payment.failed'
+          - 'batch.completed'
+          - 'batch.failed'
+
+    WebhookRegistrationResponse:
+      value:
+        webhookId: 'a1b2c3d4-e5f6-7a8b-9c0d-1e2f3a4b5c6d'
+        webhookUrl: 'https://myapp.example.com/webhooks/payment-updates'
+        events:
+          - 'payment.completed'
+          - 'payment.failed'
+          - 'batch.completed'
+          - 'batch.failed'
+        status: 'active'
+        createdDate: '2025-10-30T07:00:00Z'
+
+    AccountSummaryResponse:
+      value:
+        baseCurrency: 'CAD'
+        fxDate: 'spot'
+        byType:
+          assets:
+            deposit:
+              - accountId: '550e8400-e29b-41d4-a716-446655440000'
+                accountNumber: '1234567890'
+                accountName: 'Personal Chequing'
+                accountType: 'deposit'
+                currency: 'CAD'
+                balance: 5432.50
+                convertedBalance: 5432.50
+                fxRate: 1.0
+            investment:
+              - accountId: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'
+                accountNumber: '0987654321'
+                accountName: 'TFSA Investment'
+                accountType: 'investment'
+                currency: 'CAD'
+                balance: 25000.00
+                convertedBalance: 25000.00
+                fxRate: 1.0
+              - accountId: 'b2c3d4e5-f6a7-8901-bcde-f12345678901'
+                accountNumber: '1122334455'
+                accountName: 'USD Investment'
+                accountType: 'investment'
+                currency: 'USD'
+                balance: 50000.00
+                convertedBalance: 69250.00
+                fxRate: 1.3850
+            totalAssets: 99682.50
+          liabilities:
+            line_of_credit:
+              - accountId: 'c3d4e5f6-a7b8-9012-cdef-123456789012'
+                accountNumber: '5566778899'
+                accountName: 'Personal Line of Credit'
+                accountType: 'line_of_credit'
+                currency: 'CAD'
+                balance: -5000.00
+                convertedBalance: -5000.00
+                fxRate: 1.0
+            mortgage:
+              - accountId: 'd4e5f6a7-b8c9-0123-def1-234567890123'
+                accountNumber: '6677889900'
+                accountName: 'Home Mortgage'
+                accountType: 'mortgage'
+                currency: 'CAD'
+                balance: -350000.00
+                convertedBalance: -350000.00
+                fxRate: 1.0
+            totalLiabilities: -355000.00
+          netWorth: -255317.50
+        byCurrency:
+          currencyGroups:
+            - currency: 'CAD'
+              totalInCurrency: -324567.50
+              totalConverted: -324567.50
+              accounts:
+                - accountId: '550e8400-e29b-41d4-a716-446655440000'
+                  accountNumber: '1234567890'
+                  accountName: 'Personal Chequing'
+                  accountType: 'deposit'
+                  currency: 'CAD'
+                  balance: 5432.50
+                  convertedBalance: 5432.50
+                  fxRate: 1.0
+            - currency: 'USD'
+              totalInCurrency: 50000.00
+              totalConverted: 69250.00
+              accounts:
+                - accountId: 'b2c3d4e5-f6a7-8901-bcde-f12345678901'
+                  accountNumber: '1122334455'
+                  accountName: 'USD Investment'
+                  accountType: 'investment'
+                  currency: 'USD'
+                  balance: 50000.00
+                  convertedBalance: 69250.00
+                  fxRate: 1.3850
+        totalConverted: -255317.50
+        fxRates:
+          - fromCurrency: 'USD'
+            toCurrency: 'CAD'
+            rate: 1.3850
+            effectiveDate: '2025-10-30T14:30:00Z'
+
+    AccountsByTypeResponse:
+      value:
+        assets:
+          deposit:
+            - accountId: '550e8400-e29b-41d4-a716-446655440000'
+              accountNumber: '1234567890'
+              accountName: 'Personal Chequing'
+              accountType: 'deposit'
+              currency: 'CAD'
+              balance: 5432.50
+              convertedBalance: 5432.50
+              fxRate: 1.0
+          investment:
+            - accountId: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'
+              accountNumber: '0987654321'
+              accountName: 'TFSA Investment'
+              accountType: 'investment'
+              currency: 'CAD'
+              balance: 25000.00
+              convertedBalance: 25000.00
+              fxRate: 1.0
+          totalAssets: 30432.50
+        liabilities:
+          line_of_credit:
+            - accountId: 'c3d4e5f6-a7b8-9012-cdef-123456789012'
+              accountNumber: '5566778899'
+              accountName: 'Personal Line of Credit'
+              accountType: 'line_of_credit'
+              currency: 'CAD'
+              balance: -5000.00
+              convertedBalance: -5000.00
+              fxRate: 1.0
+          totalLiabilities: -5000.00
+        netWorth: 25432.50
+
+    AccountsByCurrencyResponse:
+      value:
+        currencyGroups:
+          - currency: 'CAD'
+            totalInCurrency: 25432.50
+            totalConverted: 25432.50
+            accounts:
+              - accountId: '550e8400-e29b-41d4-a716-446655440000'
+                accountNumber: '1234567890'
+                accountName: 'Personal Chequing'
+                accountType: 'deposit'
+                currency: 'CAD'
+                balance: 5432.50
+                convertedBalance: 5432.50
+                fxRate: 1.0
+              - accountId: 'a1b2c3d4-e5f6-7890-abcd-ef1234567890'
+                accountNumber: '0987654321'
+                accountName: 'TFSA Investment'
+                accountType: 'investment'
+                currency: 'CAD'
+                balance: 25000.00
+                convertedBalance: 25000.00
+                fxRate: 1.0
+          - currency: 'USD'
+            totalInCurrency: 10000.00
+            totalConverted: 13850.00
+            accounts:
+              - accountId: 'b2c3d4e5-f6a7-8901-bcde-f12345678901'
+                accountNumber: '1122334455'
+                accountName: 'USD Savings'
+                accountType: 'deposit'
+                currency: 'USD'
+                balance: 10000.00
+                convertedBalance: 13850.00
+                fxRate: 1.3850

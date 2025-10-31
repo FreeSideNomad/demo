@@ -1,0 +1,17 @@
+# OpenAPI Modeling Demo Storyboard
+
+| Timestamp | Slide | Visual Direction | Camera & Motion | On-Screen Text & Callouts | Voiceover Reference |
+|-----------|-------|------------------|-----------------|---------------------------|---------------------|
+| 00:00-00:06 | 1 | VS Code welcome screen fades in with `requirements.md` tab opening. | Slow zoom toward editor pane. | Title card overlay: “Blueprint The Banking API”. | “We start every contract design by writing the problem in plain language.” |
+| 00:06-00:14 | 1 | Requirements text types in line by line (authentication, payments highlighted). | Cursor highlights key phrases in yellow. | Side annotation: “Keep it lightweight, demo-friendly.” | “This brief captures the banking accounts, transactions, and payment flows we want…” |
+| 00:14-00:22 | 1 | Final requirement lines settle; brief collapses to show bullet summary. | Pull back to show entire brief. | Margin note: “Human-authored scope sets the tone.” | “…and keeps the ask grounded in a lightweight, demo-ready scope.” |
+| 00:22-00:30 | 2 | Split screen: left `requirements.md`, right Copilot chat pane awaiting prompt. | Slide transition: horizontal wipe. | Caption under chat: “Ask Copilot for plan.md”. | “Instead of jumping straight to YAML, we ask Copilot to produce a plan.” |
+| 00:30-00:40 | 2 | Copilot generates plan bullets (metadata, accounts, transactions, payments). | Sequential highlight over each major section. | Checklist appears: “Metadata ✓ Accounts ✓ Transactions ✓ Payments ✓ Quality ✓”. | “That plan structures the work… and verify the output.” |
+| 00:40-00:48 | 2 | Presenter cursor hovers over “Quality Checklist” item. | Gentle tilt toward checklist area. | Callout bubble: “Agree on acceptance criteria before build.” | “This step proves Copilot understands our intent before it touches the spec.” |
+| 00:48-00:56 | 3 | Copilot chat shows pasted feedback block. | Push-in on feedback text. | Red sticky note: “Add pagination metadata + error modeling”. | “A quick review shows the plan is close…” |
+| 00:56-01:10 | 3 | Updated plan segments animate in with green highlights on new acceptance criteria. | Animated brackets emphasize new items. | Side banner: “Human review keeps the model aligned.” | “…and it updates the steps and acceptance criteria.” |
+| 01:10-01:22 | 4 | Switch to `spec/banking-api.yaml`; code folds expand for `/accounts` path. | Scroll down as sections expand. | Overlay tag: “Shared schemas in components.” | “With the plan locked, Copilot generates spec/banking-api.yaml.” |
+| 01:22-01:30 | 4 | Zoom on `components.schemas.Account` and example payload. | Spotlight effect on `examples` block. | Pop-up: “Readable examples for demos.” | “Notice how it reuses schemas for accounts, transactions, and payments…” |
+| 01:30-01:38 | 4 | Cursor jumps to security scheme definition and global security array. | Slide camera to bottom of file. | Badge: “API Key auth documented.” | “…and embeds approachable examples.” |
+| 01:38-01:48 | 5 | Swagger Editor view with YAML pasted and validation spinner finishing. | Quick cut from VS Code to browser window. | Banner glows “Valid — 0 errors”. | “Finally, we validate the YAML in Swagger Editor.” |
+| 01:48-02:00 | 5 | Checklist overlay: Status codes, Examples, Auth notes; presenter ticks items. | Slight zoom out to show full browser view. | Footer prompt: “Next: stakeholder review”. | “We call out the remaining manual checks… so stakeholders know what to review next.” |

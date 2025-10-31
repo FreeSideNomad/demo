@@ -1,0 +1,1 @@
+Based on the updated plan, draft `spec/banking-api.yaml`. Include `components.examples` inline, make sure each path section references shared schemas, and close with a short validation checklist noting Swagger Editor results and any manual review items left for humans.
